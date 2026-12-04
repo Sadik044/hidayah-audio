@@ -49,6 +49,18 @@
       "destination": "/api/sitemap"
     },
     {
+      "source": "/series/:id",
+      "destination": "/api/page?kind=series&id=:id"
+    },
+    {
+      "source": "/episodes/:id",
+      "destination": "/api/page?kind=episode&id=:id"
+    },
+    {
+      "source": "/episode/:id",
+      "destination": "/api/page?kind=episode&id=:id"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
