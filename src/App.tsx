@@ -14,6 +14,8 @@ const EpisodeDetails = lazy(() => import('./pages/EpisodeDetails').then((m) => (
 const Search = lazy(() => import('./pages/Search').then((m) => ({ default: m.Search })));
 const Favorites = lazy(() => import('./pages/Favorites').then((m) => ({ default: m.Favorites })));
 const RecentlyPlayed = lazy(() => import('./pages/RecentlyPlayed').then((m) => ({ default: m.RecentlyPlayed })));
+const About = lazy(() => import('./pages/About').then((m) => ({ default: m.About })));
+const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
 const NotFound = lazy(() => import('./pages/NotFound').then((m) => ({ default: m.NotFound })));
 
 // Lazy load admin pages to keep the public bundle ultra lightweight
@@ -53,6 +55,8 @@ export function App() {
                 <Route path="/search" element={<Search />} />
                 <Route path="/favorites" element={<Favorites />} />
                 <Route path="/recent" element={<RecentlyPlayed />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/privacy" element={<Privacy />} />
 
                 {/* Admin Routes */}
                 <Route

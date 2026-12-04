@@ -17,9 +17,15 @@ export const Footer: React.FC = () => {
           </p>
         </div>
         
-        {/* Copyright */}
-        <div className="text-[11px]">
+        {/* Links + copyright */}
+        <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 text-[11px]">
+          <nav className="flex items-center gap-4">
+            <Link to="/about" className="hover:text-[#171A18] dark:hover:text-[#F3F4EF] transition-colors">আমাদের সম্পর্কে</Link>
+            <Link to="/privacy" className="hover:text-[#171A18] dark:hover:text-[#F3F4EF] transition-colors">গোপনীয়তা নীতি</Link>
+          </nav>
+          <div>
           © {new Date().getFullYear()} Hidayah Audio "সংগৃহীত অডিও"
+          </div>
         </div>
       </div>
     </footer>
