@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /favorites
+Disallow: /recent
+Disallow: /search
+
+Sitemap: https://hidayah-audio.vercel.app/sitemap.xml
