@@ -1,12 +1,11 @@
-import React, { useEffect } from 'react';
+import React from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { Link } from 'react-router-dom';
 
 const FACEBOOK_URL = 'https://www.facebook.com/profile.php?id=61596565807286';
 
 export const About: React.FC = () => {
-  useEffect(() => {
-    document.title = 'আমাদের সম্পর্কে — হিদায়াহ অডিও';
-  }, []);
+  usePageMeta('আমাদের সম্পর্কে', 'হিদায়াহ অডিও কী, অডিওগুলো কোথা থেকে আসে এবং কীভাবে যোগাযোগ করবেন।');
 
   return (
     <article className="max-w-2xl mx-auto space-y-8 text-[15px] leading-8 text-[#2A2E2B] dark:text-[#D9DDD6]">

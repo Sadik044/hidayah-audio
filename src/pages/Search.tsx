@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { Search as SearchIcon, X, Headphones, Play, AlertCircle } from 'lucide-react';
 import { Input } from '../components/common/Input';
 import { searchPublishedContent, getCoverImageUrl } from '../services/contentService';
@@ -7,6 +8,7 @@ import { Link } from 'react-router-dom';
 import type { Series, Episode } from '../types/database.types';
 
 export const Search: React.FC = () => {
+  usePageMeta('অনুসন্ধান');
   const [query, setQuery] = useState('');
   const [seriesResults, setSeriesResults] = useState<Series[]>([]);
   const [episodeResults, setEpisodeResults] = useState<Episode[]>([]);

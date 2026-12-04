@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { Play, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/common/Button';
@@ -6,6 +7,7 @@ import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { formatDuration } from '../lib/utils';
 
 export const RecentlyPlayed: React.FC = () => {
+  usePageMeta('সম্প্রতি শোনা');
   const { recentlyPlayed, playEpisode } = useAudioPlayer();
 
   return (

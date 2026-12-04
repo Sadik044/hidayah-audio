@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { Link } from 'react-router-dom';
 import { Play, AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '../components/common/Button';
@@ -12,6 +13,7 @@ import {
 import type { Series, Category } from '../types/database.types';
 
 export const Home: React.FC = () => {
+  usePageMeta('');
   const [featuredSeries, setFeaturedSeries] = useState<Series[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [recentSeries, setRecentSeries] = useState<Series[]>([]);

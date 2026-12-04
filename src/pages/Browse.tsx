@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useSearchParams, Link } from 'react-router-dom';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '../components/common/Button';
@@ -10,6 +11,7 @@ import {
 import type { Series, Category } from '../types/database.types';
 
 export const Browse: React.FC = () => {
+  usePageMeta('ক্যাটাগরি ও সিরিজ');
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCategoryId = searchParams.get('category');
 

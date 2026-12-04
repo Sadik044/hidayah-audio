@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useParams, Link } from 'react-router-dom';
 import {
   Play,
@@ -205,6 +206,11 @@ export const SeriesDetails: React.FC = () => {
 
     loadSeries();
   }, [id]);
+
+  usePageMeta(
+    loading ? null : series ? series.title : 'সিরিজ পাওয়া যায়নি',
+    series?.description ?? null
+  );
 
   // Derived states
   const totalDurationSeconds = episodes.reduce(

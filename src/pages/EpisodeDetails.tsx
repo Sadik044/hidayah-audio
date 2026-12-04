@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { useParams, Link } from 'react-router-dom';
 import {
   Play,
@@ -72,6 +73,11 @@ export const EpisodeDetails: React.FC = () => {
 
     loadEpisode();
   }, [id]);
+
+  usePageMeta(
+    loading ? null : episode ? (series ? `${episode.title} · ${series.title}` : episode.title) : 'পর্ব পাওয়া যায়নি',
+    episode?.description || (series ? `${series.title} সিরিজের একটি পর্ব। ${series.description ?? ''}` : null)
+  );
 
   if (loading) {
     return (

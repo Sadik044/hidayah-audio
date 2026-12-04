@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { Play, Trash2, ArrowRight, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/common/Button';
@@ -8,6 +9,7 @@ import { formatDuration } from '../lib/utils';
 import type { Episode } from '../types/database.types';
 
 export const Favorites: React.FC = () => {
+  usePageMeta('পছন্দের অডিও');
   const { favorites, toggleFavorite, playEpisode } = useAudioPlayer();
   const [favoriteEpisodes, setFavoriteEpisodes] = useState<Episode[]>([]);
   const [loading, setLoading] = useState(false);

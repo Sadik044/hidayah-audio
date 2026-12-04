@@ -1,12 +1,11 @@
-import React, { useEffect } from 'react';
+import React from 'react';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { Link } from 'react-router-dom';
 
 const FACEBOOK_URL = 'https://www.facebook.com/profile.php?id=61596565807286';
 
 export const Privacy: React.FC = () => {
-  useEffect(() => {
-    document.title = 'গোপনীয়তা নীতি — হিদায়াহ অডিও';
-  }, []);
+  usePageMeta('গোপনীয়তা নীতি', 'হিদায়াহ অডিও কোনো ব্যক্তিগত তথ্য সংগ্রহ করে না। পছন্দের তালিকা শুধু আপনার ব্রাউজারে থাকে।');
 
   const h2 = 'text-lg font-semibold text-[#171A18] dark:text-[#F3F4EF]';
 
