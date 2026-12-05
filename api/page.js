@@ -8,6 +8,7 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://ekfkudfssepfipqtm
 // Publishable (read-only, public) key — the same one shipped in the site bundle.
 const SUPABASE_KEY = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_XP7MwlbjWxvZgUacuFXNgA_Bhqf6_9j';
 const DEFAULT_IMAGE = SITE + '/og-image.jpg';
+const MEDIA = process.env.VITE_MEDIA_URL || 'https://hidayah-audio-media.sadikislam2386.workers.dev';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let shellCache = { html: null, at: 0 };
@@ -41,10 +42,14 @@ const minutes = (sec) => bnDigits(Math.max(1, Math.round((Number(sec) || 0) / 60
 
 function coverUrl(path) {
   if (!path || typeof path !== 'string' || !path.trim()) return DEFAULT_IMAGE;
-  if (/^https?:\/\//.test(path)) return path;
+  if (/^https?:\/\//.test(path)) {
+    const at = path.indexOf('/storage/v1/object/public/covers/');
+    if (at === -1) return path;
+    path = decodeURIComponent(path.slice(at + '/storage/v1/object/public/covers/'.length));
+  }
   let p = path.trim().replace(/^\/+/, '');
   if (p.startsWith('covers/')) p = p.slice(7).replace(/^\/+/, '');
-  return SUPABASE_URL + '/storage/v1/object/public/covers/' + p.split('/').map(encodeURIComponent).join('/');
+  return MEDIA + '/covers/' + p.split('/').map(encodeURIComponent).join('/');
 }
 
 function setMeta(html, { title, description, url, image, type, jsonLd, body }) {

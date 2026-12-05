@@ -1,4 +1,4 @@
-import { supabase, getCoverImageUrl } from '../lib/supabase';
+import { supabase, getCoverImageUrl, MEDIA_BASE_URL } from '../lib/supabase';
 import { logSecurityEvent } from './auditService';
 import { invalidateCategoriesCache } from './contentService';
 import type {
@@ -317,6 +317,28 @@ export async function deleteCategory(id: string): Promise<ServiceResponse<boolea
 // ----------------------------------------------------
 // 3. Storage Utilities (Covers & Audio)
 // ----------------------------------------------------
+// Files live in the private Cloudflare R2 bucket `hidayah-audio`; the media Worker checks
+// the admin's Supabase AAL2 session (is_admin_aal2) before any upload or delete.
+async function mediaWorkerRequest(
+  path: string,
+  init: RequestInit
+): Promise<{ ok: boolean; message: string }> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  if (!token) return { ok: false, message: 'লগইন সেশন পাওয়া যায়নি। পুনরায় লগইন করুন।' };
+  const res = await fetch(`${MEDIA_BASE_URL}${path}`, {
+    ...init,
+    headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
+  });
+  let message = '';
+  try {
+    const body = await res.json();
+    message = body?.error?.message || '';
+  } catch {
+    message = '';
+  }
+  return { ok: res.ok, message: message || `HTTP ${res.status}` };
+}
 export interface UploadResult {
   path: string;
   publicUrl?: string;
@@ -342,17 +364,14 @@ export async function uploadCoverImage(file: File): Promise<ServiceResponse<Uplo
     const cleanName = rawBase.replace(/[^a-z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50) || 'cover';
     const path = `series/${Date.now()}-${cleanName}.${ext}`;
 
-    const { error: uploadError } = await supabase.storage
-      .from('covers')
-      .upload(path, file, {
-        contentType: resolvedMime,
-        cacheControl: '3600',
-        upsert: false,
-      });
+    const upload = await mediaWorkerRequest(
+      `/admin/upload?bucket=covers&path=${encodeURIComponent(path)}`,
+      { method: 'PUT', body: file, headers: { 'Content-Type': resolvedMime } }
+    );
 
-    if (uploadError) {
-      console.error('Error uploading cover:', uploadError.message);
-      return { data: null, error: 'কভার ইমেজ আপলোড ব্যর্থ হয়েছে: ' + uploadError.message };
+    if (!upload.ok) {
+      console.error('Error uploading cover:', upload.message);
+      return { data: null, error: 'কভার ইমেজ আপলোড ব্যর্থ হয়েছে: ' + upload.message };
     }
 
     const publicUrl = getCoverImageUrl(path) || '';
@@ -381,13 +400,22 @@ export async function deleteStorageFile(bucket: 'covers' | 'audio', path: string
       relativePath = path.split(`/${bucket}/`)[1];
     }
 
-    const { error } = await supabase.storage.from(bucket).remove([relativePath]);
+    relativePath = decodeURIComponent(relativePath.split('?')[0]).replace(/^\/+/, '');
+    if (bucket === 'covers' && relativePath.startsWith('covers/')) {
+      relativePath = relativePath.substring('covers/'.length);
+    }
 
-    if (error) {
-      console.error(`Error deleting from ${bucket}:`, error.message);
+    const removal = await mediaWorkerRequest('/admin/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bucket, path: relativePath }),
+    });
+
+    if (!removal.ok) {
+      console.error(`Error deleting from ${bucket}:`, removal.message);
       return {
         data: false,
-        error: `স্টোরেজ থেকে ফাইল (${relativePath}) মুছে ফেলতে ব্যর্থ হয়েছে: ${error.message}`,
+        error: `স্টোরেজ থেকে ফাইল (${relativePath}) মুছে ফেলতে ব্যর্থ হয়েছে: ${removal.message}`,
       };
     }
 
@@ -429,17 +457,14 @@ export async function uploadAudioFile(file: File): Promise<ServiceResponse<{ pat
       .replace(/^_+|_+$/g, '').slice(0, 50) || 'audio';
     const path = `episodes/${Date.now()}-${cleanName}.${ext}`;
 
-    const { error: uploadError } = await supabase.storage
-      .from('audio')
-      .upload(path, file, {
-        contentType: resolvedMime,
-        cacheControl: '3600',
-        upsert: false,
-      });
+    const upload = await mediaWorkerRequest(
+      `/admin/upload?bucket=audio&path=${encodeURIComponent(path)}`,
+      { method: 'PUT', body: file, headers: { 'Content-Type': resolvedMime } }
+    );
 
-    if (uploadError) {
-      console.error('Error uploading audio file to storage:', uploadError.message);
-      return { data: null, error: `অডিও ফাইল আপলোড ব্যর্থ হয়েছে: ${uploadError.message}` };
+    if (!upload.ok) {
+      console.error('Error uploading audio file to storage:', upload.message);
+      return { data: null, error: `অডিও ফাইল আপলোড ব্যর্থ হয়েছে: ${upload.message}` };
     }
 
     logSecurityEvent({

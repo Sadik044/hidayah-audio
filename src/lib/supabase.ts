@@ -16,6 +16,14 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
 });
 
 /**
+ * Cloudflare media Worker (R2 bucket `hidayah-audio`): serves covers, signs audio stream URLs
+ * and accepts admin uploads. Source: cloudflare/media-worker/worker.js
+ */
+export const MEDIA_BASE_URL = (
+  import.meta.env.VITE_MEDIA_URL || 'https://hidayah-audio-media.sadikislam2386.workers.dev'
+).replace(/\/+$/, '');
+
+/**
  * Returns the public URL for an image stored in the 'covers' bucket,
  * with sanitation and reliable fallback.
  */
@@ -23,17 +31,22 @@ export function getCoverImageUrl(path: string | null | undefined): string {
   if (!path || typeof path !== 'string' || !path.trim()) {
     return '/cover-placeholder.svg';
   }
-  if (path.startsWith('http://') || path.startsWith('https://')) {
-    return path;
+  let cleanPath = path.trim();
+  if (cleanPath.startsWith('http://') || cleanPath.startsWith('https://')) {
+    // Old Supabase public cover URLs are served from R2 now.
+    const marker = '/storage/v1/object/public/covers/';
+    const at = cleanPath.indexOf(marker);
+    if (at === -1) return cleanPath;
+    cleanPath = decodeURIComponent(cleanPath.slice(at + marker.length));
   }
-  
-  let cleanPath = path.trim().replace(/^\/+/, '');
+
+  cleanPath = cleanPath.replace(/^\/+/, '');
   if (cleanPath.startsWith('covers/')) {
     cleanPath = cleanPath.substring('covers/'.length).replace(/^\/+/, '');
   }
-  
-  const { data } = supabase.storage.from('covers').getPublicUrl(cleanPath);
-  return data?.publicUrl || '/cover-placeholder.svg';
+  if (!cleanPath) return '/cover-placeholder.svg';
+
+  return `${MEDIA_BASE_URL}/covers/${cleanPath.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 export interface AudioUrlResponse {
@@ -88,7 +101,8 @@ function mapAudioErrorCodeToBangla(code?: string, defaultMsg?: string): string {
 }
 
 /**
- * Fetches a temporary signed stream URL for an episode from the get-audio-url edge function.
+ * Fetches a temporary signed stream URL for an episode from the Cloudflare media Worker.
+ * (The old Supabase edge function get-audio-url is kept only for rollback.)
  */
 export async function getEpisodeAudioUrl(episodeId: string): Promise<AudioUrlResponse> {
   // Check if client device is offline
@@ -103,57 +117,34 @@ export async function getEpisodeAudioUrl(episodeId: string): Promise<AudioUrlRes
   }
 
   try {
-    const { data, error } = await supabase.functions.invoke<AudioUrlResponse>('get-audio-url', {
-      body: { episode_id: episodeId },
+    // Admin sessions send their token so unpublished episodes can be previewed.
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    const res = await fetch(`${MEDIA_BASE_URL}/audio-url`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ episode_id: episodeId }),
     });
 
-    if (error) {
-      // Check if this was a network disconnection
-      const isNetwork =
-        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-        /fetch|network/i.test(error.message || '');
-      if (isNetwork) {
-        return {
-          success: false,
-          error: {
-            code: 'NETWORK_ERROR',
-            message: 'অডিও লোড করা যাচ্ছে না। আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
-          },
-        };
-      }
+    let data: AudioUrlResponse | null = null;
+    try {
+      data = (await res.json()) as AudioUrlResponse;
+    } catch {
+      data = null;
+    }
 
-      let friendlyMessage = 'অডিও সার্ভার সাময়িকভাবে সাড়া দিচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।';
-      let errorCode = 'SERVER_ERROR';
-
-      // Check if error has context response from edge function
-      const errContext = (error as { context?: Response }).context;
-      if (errContext) {
-        if (errContext.status === 404) {
-          friendlyMessage = 'এই অডিওটি বর্তমানে পাওয়া যাচ্ছে না।';
-          errorCode = 'NOT_FOUND';
-        } else if (errContext.status >= 500) {
-          friendlyMessage = 'অডিও সার্ভার সাময়িকভাবে সাড়া দিচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।';
-          errorCode = 'SERVER_ERROR';
-        }
-
-        if (typeof errContext.json === 'function') {
-          try {
-            const body = await errContext.json();
-            if (body?.error?.code) {
-              errorCode = body.error.code;
-              friendlyMessage = mapAudioErrorCodeToBangla(body.error.code, body.error.message);
-            }
-          } catch {
-            // Keep status-based message if JSON parsing fails
-          }
-        }
-      }
-
+    if (!res.ok && !data?.error?.code) {
       return {
         success: false,
         error: {
-          code: errorCode,
-          message: friendlyMessage,
+          code: res.status === 404 ? 'NOT_FOUND' : 'SERVER_ERROR',
+          message:
+            res.status === 404
+              ? 'এই অডিওটি বর্তমানে পাওয়া যাচ্ছে না।'
+              : 'অডিও সার্ভার সাময়িকভাবে সাড়া দিচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।',
         },
       };
     }
