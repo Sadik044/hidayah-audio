@@ -7,6 +7,10 @@
 //   GET|HEAD /covers/<path>                         -> public cover images (R2 key covers/<path>)
 //   PUT      /admin/upload?bucket=covers|audio&path=<path>   (admin AAL2 Supabase token required)
 //   POST     /admin/delete  { bucket, path }                 (admin AAL2 Supabase token required)
+//   GET|HEAD /db/rest/v1/<series|episodes|categories>?<postgrest query>
+//                                                   -> read-only proxy to Supabase REST with the publishable key
+//                                                      (public reads never touch *.supabase.co from the browser;
+//                                                      some BD mobile networks can't reach it). Edge-cached 60 s.
 //
 // Bindings: BUCKET (R2 hidayah-audio), SIGNING_KEY (secret), SUPABASE_URL, SUPABASE_KEY (publishable, read-only).
 // Admin = Supabase RPC public.is_admin_aal2() called with the caller's own JWT (same rule as the RLS policies).
@@ -38,7 +42,7 @@ function cors(req) {
   const o = req.headers.get('Origin');
   const h = {
     'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, range',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, range, prefer, accept, accept-profile, content-profile',
     'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -104,6 +108,39 @@ async function fetchEpisode(env, id, token) {
   if (!r.ok) return { error: r.status };
   const rows = await r.json();
   return { row: rows[0] || null };
+}
+
+// ---------- public read proxy ----------
+const DB_TABLES = new Set(['series', 'episodes', 'categories']);
+const DB_TTL = 60;
+async function dbRead(req, env, url, ctx) {
+  const table = url.pathname.slice('/db/rest/v1/'.length);
+  if (!DB_TABLES.has(table)) return fail(req, 404, 'NOT_FOUND', 'Not found.');
+  if (url.search.length > 4096) return fail(req, 414, 'URI_TOO_LONG', 'Query too long.');
+  const accept = req.headers.get('Accept') || 'application/json';
+  const prefer = req.headers.get('Prefer') || '';
+  const profile = req.headers.get('Accept-Profile') || '';
+  if (profile && profile !== 'public') return fail(req, 400, 'INVALID_INPUT', 'Unknown schema.');
+  const cache = caches.default;
+  const key = new Request(url.origin + '/__db/' + table + url.search + (url.search ? '&' : '?') +
+    '__m=' + req.method + '&__a=' + encodeURIComponent(accept) + '&__p=' + encodeURIComponent(prefer), { method: 'GET' });
+  let res = await cache.match(key);
+  if (!res) {
+    const up = await fetch(env.SUPABASE_URL + '/rest/v1/' + table + url.search, {
+      method: req.method,
+      headers: { apikey: env.SUPABASE_KEY, Authorization: 'Bearer ' + env.SUPABASE_KEY, Accept: accept, ...(prefer ? { Prefer: prefer } : {}) },
+    });
+    const h = new Headers();
+    for (const n of ['Content-Type', 'Content-Range', 'Preference-Applied']) { const v = up.headers.get(n); if (v) h.set(n, v); }
+    h.set('Cache-Control', 'public, max-age=' + DB_TTL);
+    res = new Response(req.method === 'HEAD' ? null : await up.arrayBuffer(), { status: up.status, headers: h });
+    if (up.status === 200 || up.status === 206) ctx.waitUntil(cache.put(key, res.clone()));
+  }
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(cors(req))) out.headers.set(k, v);
+  out.headers.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, Preference-Applied');
+  out.headers.set('X-Content-Type-Options', 'nosniff');
+  return out;
 }
 
 // ---------- handlers ----------
@@ -250,6 +287,7 @@ export default {
       if (p === '/audio-url' && (req.method === 'POST' || req.method === 'GET')) return await audioUrl(req, env, url);
       if (p.startsWith('/stream/') && (req.method === 'GET' || req.method === 'HEAD')) return await stream(req, env, url);
       if (p.startsWith('/covers/') && (req.method === 'GET' || req.method === 'HEAD')) return await cover(req, env, url, ctx);
+      if (p.startsWith('/db/rest/v1/') && (req.method === 'GET' || req.method === 'HEAD')) return await dbRead(req, env, url, ctx);
       if (p === '/admin/upload' && (req.method === 'PUT' || req.method === 'POST')) return await adminUpload(req, env, url);
       if (p === '/admin/delete' && req.method === 'POST') return await adminDelete(req, env);
       if (p === '/' ) return new Response('Hidayah Audio media', { headers: { 'Content-Type': 'text/plain' } });
