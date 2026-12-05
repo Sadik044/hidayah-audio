@@ -366,3 +366,106 @@ export async function fetchEpisodesByIds(ids: string[]): Promise<ServiceResult<E
     return { data: [], error: 'নেটওয়ার্ক সংযোগে সমস্যা হয়েছে।' };
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Library shelves (home + browse): categories grouped with series     */
+/* ------------------------------------------------------------------ */
+
+export interface ShelfSeries extends Series {
+  episodeCount: number;
+  totalMinutes: number;
+}
+
+export interface LibraryShelf {
+  category: Category;
+  series: ShelfSeries[];
+  episodeCount: number;
+}
+
+/**
+ * Fixed display order of category shelves. Unknown non-empty categories are
+ * appended after these, newest first.
+ */
+export const CATEGORY_ORDER: string[] = [
+  '325d5195-b74c-412e-85ee-0a35e85c1b81', // আত্মশুদ্ধি ও পরিবর্তন
+  'e0076898-3c78-450f-a12e-921891832c13', // রিমাইন্ডার
+  '23ce13d5-9fe6-4337-9b08-d3a5cbe36d24', // সালাত ও দোয়া
+  'a9351db3-72ae-4f9c-86bd-39aefb68d8ba', // মৃত্যু ও পরকাল
+  '11b21c65-cd9c-41e9-a5b7-eba450309998', // রামাদান
+];
+
+let cachedLibrary: { data: LibraryShelf[]; timestamp: number } | null = null;
+
+/**
+ * Loads all published series with their published episode durations in one
+ * request, plus categories (cached), and groups them into ordered shelves.
+ * Empty categories are left out.
+ */
+export async function fetchLibraryShelves(): Promise<ServiceResult<LibraryShelf[]>> {
+  if (cachedLibrary && Date.now() - cachedLibrary.timestamp < 2 * 60 * 1000) {
+    return { data: cachedLibrary.data, error: null };
+  }
+  try {
+    const [catRes, seriesRes] = await Promise.all([
+      fetchCategories(),
+      supabase
+        .from('series')
+        .select('*, episodes(duration, published)')
+        .eq('published', true)
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (seriesRes.error) {
+      console.error('Error fetching library:', seriesRes.error.message);
+      return { data: [], error: 'সিরিজ তালিকা লোড করা সম্ভব হয়নি।' };
+    }
+
+    const categories = catRes.data || [];
+    const byCategory = new Map<string, ShelfSeries[]>();
+    type Row = Series & { episodes?: { duration: number | null; published: boolean | null }[] | null };
+
+    for (const row of (seriesRes.data as unknown as Row[]) || []) {
+      const eps = (row.episodes || []).filter((e) => e.published);
+      const seconds = eps.reduce((sum, e) => sum + (Number(e.duration) || 0), 0);
+      const { episodes: _omit, ...rest } = row;
+      void _omit;
+      const item: ShelfSeries = {
+        ...(rest as Series),
+        episodeCount: eps.length,
+        totalMinutes: Math.round(seconds / 60),
+      };
+      const key = String(row.category_id || '');
+      if (!byCategory.has(key)) byCategory.set(key, []);
+      byCategory.get(key)!.push(item);
+    }
+
+    const shelves: LibraryShelf[] = [];
+    for (const cat of categories) {
+      const list = byCategory.get(cat.id);
+      if (!list || list.length === 0) continue;
+      for (const s of list) s.category = cat;
+      shelves.push({
+        category: cat,
+        series: list,
+        episodeCount: list.reduce((n, s) => n + s.episodeCount, 0),
+      });
+    }
+
+    const rank = (id: string) => {
+      const i = CATEGORY_ORDER.indexOf(id);
+      return i === -1 ? CATEGORY_ORDER.length : i;
+    };
+    shelves.sort((a, b) => rank(a.category.id) - rank(b.category.id));
+
+    cachedLibrary = { data: shelves, timestamp: Date.now() };
+    return { data: shelves, error: catRes.error };
+  } catch (err) {
+    console.error('Unexpected error fetching library:', err);
+    return { data: cachedLibrary ? cachedLibrary.data : [], error: 'নেটওয়ার্ক সংযোগে সমস্যা হয়েছে।' };
+  }
+}
+
+/** Western digits → Bengali digits. */
+export function toBengaliDigits(value: number | string): string {
+  return String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+}

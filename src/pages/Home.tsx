@@ -4,19 +4,19 @@ import { Link } from 'react-router-dom';
 import { Play, AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { WelcomeBanner } from '../components/home/WelcomeBanner';
+import { SeriesShelf, ShelfSkeleton, shelfMetaText, seriesMetaText } from '../components/home/SeriesShelf';
 import {
   fetchFeaturedSeries,
-  fetchRecentSeries,
-  fetchCategories,
+  fetchLibraryShelves,
   getCoverImageUrl,
 } from '../services/contentService';
-import type { Series, Category } from '../types/database.types';
+import type { LibraryShelf, ShelfSeries } from '../services/contentService';
+import type { Series } from '../types/database.types';
 
 export const Home: React.FC = () => {
   usePageMeta('');
   const [featuredSeries, setFeaturedSeries] = useState<Series[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [recentSeries, setRecentSeries] = useState<Series[]>([]);
+  const [shelves, setShelves] = useState<LibraryShelf[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -24,19 +24,17 @@ export const Home: React.FC = () => {
     setLoading(true);
     setErrorMessage(null);
 
-    const [featuredRes, recentRes, catRes] = await Promise.all([
-      fetchFeaturedSeries(6),
-      fetchRecentSeries(6),
-      fetchCategories(),
+    const [featuredRes, libraryRes] = await Promise.all([
+      fetchFeaturedSeries(1),
+      fetchLibraryShelves(),
     ]);
 
-    if (featuredRes.error || recentRes.error || catRes.error) {
-      setErrorMessage(featuredRes.error || recentRes.error || catRes.error);
+    if (featuredRes.error || libraryRes.error) {
+      setErrorMessage(featuredRes.error || libraryRes.error);
     }
 
     setFeaturedSeries(featuredRes.data || []);
-    setRecentSeries(recentRes.data || []);
-    setCategories(catRes.data || []);
+    setShelves(libraryRes.data || []);
     setLoading(false);
   };
 
@@ -44,11 +42,15 @@ export const Home: React.FC = () => {
     loadData();
   }, []);
 
-  // Use real published series for editorial hero spotlight
-  const allAvailable = featuredSeries.length > 0 ? featuredSeries : recentSeries;
-  const heroSeries = allAvailable.length > 0 ? allAvailable[0] : null;
-  // If multiple series exist, show others in secondary collection
-  const collectionSeries = allAvailable.length > 1 ? allAvailable.slice(1, 5) : [];
+  // Hero spotlight: featured series, otherwise the newest published series
+  const allSeries: ShelfSeries[] = shelves.flatMap((sh) => sh.series);
+  const newest = allSeries.reduce<ShelfSeries | null>(
+    (best, s) => (!best || (s.created_at || '') > (best.created_at || '') ? s : best),
+    null,
+  );
+  const featured: Series | null = featuredSeries.length > 0 ? featuredSeries[0] : null;
+  const heroSeries: Series | null = featured || newest;
+  const heroStats = heroSeries ? allSeries.find((s) => s.id === heroSeries.id) : undefined;
 
   return (
     <div className="space-y-8 sm:space-y-12">
@@ -111,6 +113,12 @@ export const Home: React.FC = () => {
                 {heroSeries.title}
               </h1>
 
+              {heroStats && (
+                <p className="text-xs sm:text-sm text-[#777C77] dark:text-[#A4ADA6]">
+                  {seriesMetaText(heroStats)}
+                </p>
+              )}
+
               {/* Clean line-clamp 2 to 3 lines */}
               {heroSeries.description && (
                 <p className="text-sm sm:text-base text-[#777C77] dark:text-[#A4ADA6] leading-relaxed line-clamp-2 sm:line-clamp-3 max-w-xl">
@@ -153,142 +161,54 @@ export const Home: React.FC = () => {
         </section>
       )}
 
-      {/* Secondary Series Collection (Only rendered if multiple series exist) */}
-      {collectionSeries.length > 0 && (
-        <section className="space-y-4">
+      {/* Category shelves — one horizontal row per non-empty category */}
+      {loading && shelves.length === 0 ? (
+        <div className="space-y-8 sm:space-y-12">
+          <ShelfSkeleton />
+          <ShelfSkeleton />
+        </div>
+      ) : shelves.length > 0 ? (
+        <div className="space-y-8 sm:space-y-12">
+          {shelves.map((shelf) => (
+            <SeriesShelf key={shelf.category.id} shelf={shelf} />
+          ))}
+        </div>
+      ) : (
+        null
+      )}
+
+      {/* Topic tiles */}
+      {shelves.length > 0 && (
+        <section className="space-y-3.5">
           <div className="flex items-center justify-between">
             <h2 className="text-lg sm:text-xl font-bold text-[#171A18] dark:text-[#F3F4EF]">
-              নির্বাচিত সিরিজ
+              বিষয় অনুযায়ী
             </h2>
             <Link
               to="/browse"
               className="text-xs text-[#777C77] dark:text-[#A4ADA6] hover:text-[#171A18] dark:hover:text-[#F3F4EF] transition-colors"
             >
-              সব দেখুন
+              সকল বিষয়
             </Link>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {collectionSeries.map((series) => (
-              <Link key={series.id} to={`/series/${series.id}`} className="group space-y-2">
-                <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#F0F1ED] dark:bg-[#19231D] relative shadow-xs">
-                  <img
-                    src={getCoverImageUrl(series.cover_image)}
-                    alt={series.title}
-                    width={250}
-                    height={250}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/cover-placeholder.svg';
-                    }}
-                    className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-200"
-                  />
-                </div>
-                <div>
-                  <h3 className="font-medium text-sm text-[#171A18] dark:text-[#F3F4EF] line-clamp-1 group-hover:text-[#176B50] dark:group-hover:text-[#48A783] transition-colors">
-                    {series.title}
-                  </h3>
-                  {series.category && (
-                    <p className="text-xs text-[#777C77] dark:text-[#A4ADA6] truncate mt-0.5">
-                      {series.category.name}
-                    </p>
-                  )}
-                </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+            {shelves.map((shelf) => (
+              <Link
+                key={shelf.category.id}
+                to={`/browse?category=${shelf.category.id}`}
+                className="rounded-xl px-4 py-3 bg-[#F0F1ED] dark:bg-[#19231D] hover:bg-[#E6E7E2] dark:hover:bg-[#233128] transition-colors"
+              >
+                <span className="block text-sm font-medium text-[#171A18] dark:text-[#F3F4EF] truncate">
+                  {shelf.category.name}
+                </span>
+                <span className="block text-xs text-[#777C77] dark:text-[#A4ADA6] mt-0.5">
+                  {shelfMetaText(shelf)}
+                </span>
               </Link>
             ))}
           </div>
         </section>
       )}
-
-      {/* 3. Categories — Simple Compact Links / Subtle Tiles */}
-      <section className="space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg sm:text-xl font-bold text-[#171A18] dark:text-[#F3F4EF]">
-            ক্যাটাগরি
-          </h2>
-          <Link
-            to="/browse"
-            className="text-xs text-[#777C77] dark:text-[#A4ADA6] hover:text-[#171A18] dark:hover:text-[#F3F4EF] transition-colors"
-          >
-            সকল বিষয়
-          </Link>
-        </div>
-
-        {categories.length > 0 ? (
-          <div className="flex flex-wrap gap-2.5">
-            {categories.map((cat) => (
-              <Link
-                key={cat.id}
-                to={`/browse?category=${cat.id}`}
-                className="px-4 py-2 rounded-full text-xs text-[#171A18] dark:text-[#F3F4EF] bg-[#F0F1ED] dark:bg-[#19231D] hover:bg-[#E6E7E2] dark:hover:bg-[#233128] transition-colors"
-              >
-                {cat.name}
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-[#777C77] dark:text-[#A4ADA6]">
-            কোনো ক্যাটাগরি পাওয়া যায়নি।
-          </p>
-        )}
-      </section>
-
-      {/* 4. Recently Added Series — Clean Horizontal List */}
-      <section className="space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg sm:text-xl font-bold text-[#171A18] dark:text-[#F3F4EF]">
-            সাম্প্রতিক সিরিজ
-          </h2>
-        </div>
-
-        {recentSeries.length > 0 ? (
-          <div className="divide-y divide-[#E6E7E2]/50 dark:divide-[#233128]/50">
-            {recentSeries.map((series) => (
-              <Link
-                key={series.id}
-                to={`/series/${series.id}`}
-                className="flex items-center gap-4 py-3 px-2 rounded-lg hover:bg-[#F0F1ED]/50 dark:hover:bg-[#19231D]/50 transition-colors group"
-              >
-                {/* Small square cover */}
-                <div className="h-12 w-12 shrink-0 rounded-xl overflow-hidden bg-[#F0F1ED] dark:bg-[#19231D]">
-                  <img
-                    src={getCoverImageUrl(series.cover_image)}
-                    alt={series.title}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/cover-placeholder.svg';
-                    }}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-
-                {/* Series Details */}
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-medium text-sm text-[#171A18] dark:text-[#F3F4EF] truncate group-hover:text-[#176B50] dark:group-hover:text-[#48A783] transition-colors">
-                    {series.title}
-                  </h3>
-                  {series.category && (
-                    <p className="text-xs text-[#777C77] dark:text-[#A4ADA6] truncate mt-0.5">
-                      {series.category.name}
-                    </p>
-                  )}
-                </div>
-
-                {/* Play action */}
-                <div className="text-[#777C77] dark:text-[#A4ADA6] group-hover:text-[#176B50] dark:group-hover:text-[#48A783] transition-colors pr-1">
-                  <Play className="h-4 w-4" />
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-[#777C77] dark:text-[#A4ADA6] py-2">
-            বর্তমানে কোনো অডিও সিরিজ পাওয়া যায়নি।
-          </p>
-        )}
-      </section>
     </div>
   );
 };
