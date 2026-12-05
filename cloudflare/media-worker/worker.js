@@ -213,7 +213,10 @@ async function adminUpload(req, env, url) {
   const path = url.searchParams.get('path') || '';
   if (bucket !== 'covers' && bucket !== 'audio') return fail(req, 400, 'INVALID_INPUT', 'Unknown bucket.');
   if (!(bucket === 'audio' ? AUDIO_PATH : COVER_PATH).test(path)) return fail(req, 400, 'INVALID_INPUT', 'Invalid path.');
-  const type = MIME[extOf(path)];
+  // Trust the browser-detected type when it is an allowed one for this bucket (a .png name can hold WebP bytes).
+  const sent = (req.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  const allowed = bucket === 'audio' ? ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav'] : ['image/jpeg', 'image/png', 'image/webp'];
+  const type = allowed.includes(sent) ? sent : MIME[extOf(path)];
   const len = Number(req.headers.get('Content-Length') || 0);
   if (!len) return fail(req, 411, 'LENGTH_REQUIRED', 'Content-Length is required.');
   if (len > LIMITS[bucket]) return fail(req, 413, 'PAYLOAD_TOO_LARGE', 'File too large.');
