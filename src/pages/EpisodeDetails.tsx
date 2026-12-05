@@ -158,6 +158,7 @@ export const EpisodeDetails: React.FC = () => {
               <img
                 src={coverUrl}
                 alt={series.title}
+                decoding="async"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = '/cover-placeholder.svg';
                 }}

@@ -255,6 +255,8 @@ export const Home: React.FC = () => {
                   <img
                     src={getCoverImageUrl(series.cover_image)}
                     alt={series.title}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).src = '/cover-placeholder.svg';
                     }}

@@ -1,4 +1,5 @@
-import { supabase, getCoverImageUrl, MEDIA_BASE_URL } from '../lib/supabase';
+import { getCoverImageUrl, MEDIA_BASE_URL } from '../lib/supabase';
+import { supabase } from '../lib/supabaseClient';
 import { logSecurityEvent } from './auditService';
 import { invalidateCategoriesCache } from './contentService';
 import type {

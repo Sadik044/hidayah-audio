@@ -99,6 +99,7 @@ const EpisodeRow = React.memo<EpisodeRowProps>(({
             aria-hidden="true"
             className="w-full h-full object-cover select-none"
             loading="lazy"
+            decoding="async"
           />
         </div>
 
@@ -378,6 +379,8 @@ export const SeriesDetails: React.FC = () => {
             }}
             className="w-full h-full object-cover select-none"
             loading="eager"
+            fetchPriority="high"
+            decoding="async"
           />
         </div>
 

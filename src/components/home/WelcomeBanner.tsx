@@ -5,7 +5,7 @@ export const WelcomeBanner: React.FC = () => {
     <section
       className="relative w-full h-[320px] md:h-[280px] rounded-[22px] overflow-hidden border border-[#E6E7E2]/70 dark:border-[#233128]/70 shadow-sm transition-all"
       style={{
-        backgroundImage: `url('/quran-rehal-banner.jpg')`,
+        backgroundImage: `url('/quran-rehal-banner.webp')`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
         backgroundRepeat: 'no-repeat',

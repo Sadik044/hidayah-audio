@@ -31,6 +31,9 @@ export default defineConfig({
             ) {
               return 'vendor-react';
             }
+            if (normalized.includes('/node_modules/@supabase/postgrest-js/')) {
+              return 'vendor-postgrest';
+            }
             if (normalized.includes('/node_modules/@supabase/')) {
               return 'vendor-supabase';
             }

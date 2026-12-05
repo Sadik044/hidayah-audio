@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState, useRef, useMemo } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { getSupabase, onSupabaseLoaded, hasStoredSession } from '../lib/supabaseLoader';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '../types/database.types';
 import type { Profile } from '../types/database.types';
 
 /**
@@ -100,6 +102,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setProfileError(null);
 
     try {
+      const supabase = await getSupabase();
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
@@ -161,7 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isMountedRef.current = true;
 
     // Get initial session with deterministic 8s fallback timeout to prevent hangs
-    const getInitialSession = async () => {
+    const getInitialSession = async (supabase: SupabaseClient<Database>) => {
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
       try {
         const timeoutPromise = new Promise<{ data: { session: null }; error: Error }>((resolve) => {
@@ -214,7 +217,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
-    getInitialSession();
+    let cancelled = false;
+    let unsubscribe = () => {};
+
+    const start = (supabase: SupabaseClient<Database>) => {
+    if (cancelled) return;
+    getInitialSession(supabase);
 
     // Listen to auth changes
     const {
@@ -273,10 +281,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setSessionLoading(false);
     });
+    unsubscribe = () => subscription.unsubscribe();
+    };
+
+    // Listeners never log in: only load the full auth client when a stored
+    // session exists or an admin page is opened. Otherwise start as soon as
+    // admin code loads the client (e.g. the login page).
+    let stopWaiting = () => {};
+    const needsAuthNow =
+      hasStoredSession() ||
+      (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'));
+    if (needsAuthNow) {
+      getSupabase()
+        .then(start)
+        .catch((err) => {
+          console.error('Failed to load auth client:', err);
+          if (isMountedRef.current) setSessionLoading(false);
+        });
+    } else {
+      setSessionLoading(false);
+      stopWaiting = onSupabaseLoaded(start);
+    }
 
     return () => {
+      cancelled = true;
       isMountedRef.current = false;
-      subscription.unsubscribe();
+      stopWaiting();
+      unsubscribe();
     };
   }, []);
 
@@ -309,8 +340,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else if (type === 'USER_CHANGED') {
         // Account switched in another tab
         if (userId && userId !== activeUserIdRef.current) {
-          supabase.auth
-            .getSession()
+          getSupabase()
+            .then((sb) => sb.auth.getSession())
             .then(({ data: { session: newSession } }) => {
               if (!isMountedRef.current) return;
               setSession(newSession);
@@ -388,6 +419,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     try {
+      const supabase = await getSupabase();
       const { error } = await supabase.auth.signOut(options);
       if (error) {
         throw error;
@@ -417,6 +449,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshMfaStatus = async () => {
     try {
+      const supabase = await getSupabase();
       const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       const { data: factorsData } = await supabase.auth.mfa.listFactors();
       const verified = factorsData?.totp?.some((f) => f.status === 'verified') || false;

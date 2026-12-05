@@ -118,6 +118,8 @@ export const Search: React.FC = () => {
                         <img
                           src={getCoverImageUrl(s.cover_image) || '/cover-placeholder.svg'}
                           alt={s.title}
+                          loading="lazy"
+                          decoding="async"
                           onError={(e) => {
                             (e.currentTarget as HTMLImageElement).src = '/cover-placeholder.svg';
                           }}
@@ -161,6 +163,8 @@ export const Search: React.FC = () => {
                           <img
                             src={getCoverImageUrl(ep.series.cover_image) || '/cover-placeholder.svg'}
                             alt={ep.series.title}
+                            loading="lazy"
+                            decoding="async"
                             onError={(e) => {
                               (e.currentTarget as HTMLImageElement).src = '/cover-placeholder.svg';
                             }}

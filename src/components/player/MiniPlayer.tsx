@@ -118,6 +118,7 @@ export const MiniPlayer: React.FC = () => {
             <img
               src={coverUrl}
               alt={currentEpisode.title}
+              decoding="async"
               onError={(e) => {
                 e.currentTarget.src = '/cover-placeholder.svg';
               }}

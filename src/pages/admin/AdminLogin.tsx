@@ -4,7 +4,7 @@ import { Shield, Lock, Mail, AlertCircle, Clock, Info } from 'lucide-react';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
-import { supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../context/AuthContext';
 import { toBengaliNumber } from '../../lib/utils';
 import { logSecurityEvent } from '../../services/auditService';

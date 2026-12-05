@@ -1,19 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
-import type { Database } from '../types/database.types';
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn('Supabase URL or Anon Key is missing in environment variables. Check .env configuration.');
-}
-
-export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-  },
-});
+import { getSupabase, hasStoredSession } from './supabaseLoader';
 
 /**
  * Cloudflare media Worker (R2 bucket `hidayah-audio`): serves covers, signs audio stream URLs
@@ -118,8 +103,12 @@ export async function getEpisodeAudioUrl(episodeId: string): Promise<AudioUrlRes
 
   try {
     // Admin sessions send their token so unpublished episodes can be previewed.
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData?.session?.access_token;
+    let token: string | undefined;
+    if (hasStoredSession()) {
+      const sb = await getSupabase();
+      const { data: sessionData } = await sb.auth.getSession();
+      token = sessionData?.session?.access_token;
+    }
     const res = await fetch(`${MEDIA_BASE_URL}/audio-url`, {
       method: 'POST',
       headers: {

@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabaseClient';
 import type { AuditLog, Json } from '../types/database.types';
 
 export interface AuditLogFilters {

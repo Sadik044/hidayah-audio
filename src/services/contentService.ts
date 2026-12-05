@@ -1,4 +1,5 @@
-import { supabase, getCoverImageUrl } from '../lib/supabase';
+import { getCoverImageUrl } from '../lib/supabase';
+import { publicDb as supabase } from '../lib/publicDb';
 import type { Category, Series, Episode } from '../types/database.types';
 
 export interface ServiceResult<T> {

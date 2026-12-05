@@ -125,6 +125,7 @@ export const FullPlayer: React.FC = () => {
           src={coverUrl}
           alt=""
           aria-hidden="true"
+          decoding="async"
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).src = '/cover-placeholder.svg';
           }}
@@ -189,6 +190,7 @@ export const FullPlayer: React.FC = () => {
             <img
               src={coverUrl}
               alt={currentEpisode.title}
+              decoding="async"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).src = '/cover-placeholder.svg';
               }}

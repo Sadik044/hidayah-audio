@@ -4,7 +4,7 @@ import { Shield, Copy, Check, AlertCircle, LogOut, KeyRound } from 'lucide-react
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
-import { supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../context/AuthContext';
 import { getSafeRedirectPath } from './AdminLogin';
 import { logSecurityEvent } from '../../services/auditService';
