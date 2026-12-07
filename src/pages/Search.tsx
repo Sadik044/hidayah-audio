@@ -116,7 +116,7 @@ export const Search: React.FC = () => {
                     <div className="h-11 w-11 shrink-0 rounded-lg overflow-hidden bg-[#F0F1ED] dark:bg-[#19231D] flex items-center justify-center">
                       {s.cover_image ? (
                         <img
-                          src={getCoverImageUrl(s.cover_image) || '/cover-placeholder.svg'}
+                          src={getCoverImageUrl(s.cover_image, 'thumb') || '/cover-placeholder.svg'}
                           alt={s.title}
                           loading="lazy"
                           decoding="async"
@@ -161,7 +161,7 @@ export const Search: React.FC = () => {
                       <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#F0F1ED] dark:bg-[#19231D] shrink-0 flex items-center justify-center">
                         {ep.series?.cover_image ? (
                           <img
-                            src={getCoverImageUrl(ep.series.cover_image) || '/cover-placeholder.svg'}
+                            src={getCoverImageUrl(ep.series.cover_image, 'thumb') || '/cover-placeholder.svg'}
                             alt={ep.series.title}
                             loading="lazy"
                             decoding="async"

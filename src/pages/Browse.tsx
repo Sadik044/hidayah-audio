@@ -119,7 +119,7 @@ export const Browse: React.FC = () => {
                 <Link key={series.id} to={`/series/${series.id}`} className="group space-y-2">
                   <div className="aspect-square w-full rounded-xl overflow-hidden bg-[#F0F1ED] dark:bg-[#19231D] relative shadow-xs">
                     <img
-                      src={getCoverImageUrl(series.cover_image)}
+                      src={getCoverImageUrl(series.cover_image, 'thumb')}
                       alt={series.title}
                       width={300}
                       height={300}

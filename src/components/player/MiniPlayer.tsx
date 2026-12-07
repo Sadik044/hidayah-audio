@@ -49,7 +49,7 @@ export const MiniPlayer: React.FC = () => {
 
   if (!currentEpisode) return null;
 
-  const coverUrl = getCoverImageUrl(currentSeries?.cover_image);
+  const coverUrl = getCoverImageUrl(currentSeries?.cover_image, 'thumb');
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = parseFloat(e.target.value);

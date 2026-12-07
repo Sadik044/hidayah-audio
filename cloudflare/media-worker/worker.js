@@ -4,7 +4,8 @@
 //   POST|GET /audio-url            { episode_id }  -> short-lived signed stream URL (same response shape as the
 //                                                      old Supabase edge function `get-audio-url`)
 //   GET|HEAD /stream/<key>?exp&sig                  -> audio bytes from R2, Range/206 support
-//   GET|HEAD /covers/<path>                         -> public cover images (R2 key covers/<path>)
+//   GET|HEAD /covers/<path>[?size=thumb]            -> public cover images (R2 key covers/<path>); ?size=thumb serves the
+//                                                      400x400 WebP at covers/thumbs/<path with .webp>, falling back to full
 //   PUT      /admin/upload?bucket=covers|audio&path=<path>   (admin AAL2 Supabase token required)
 //   POST     /admin/delete  { bucket, path }                 (admin AAL2 Supabase token required)
 //   GET|HEAD /db/rest/v1/<series|episodes|categories>?<postgrest query>
@@ -12,7 +13,9 @@
 //                                                      (public reads never touch *.supabase.co from the browser;
 //                                                      some BD mobile networks can't reach it). Edge-cached 60 s.
 //
-// Bindings: BUCKET (R2 hidayah-audio), SIGNING_KEY (secret), SUPABASE_URL, SUPABASE_KEY (publishable, read-only).
+// Bindings: BUCKET (R2 hidayah-audio), SIGNING_KEY (secret), SUPABASE_URL, SUPABASE_KEY (publishable, read-only),
+//           PLAYS (Workers Analytics Engine dataset hidayah_audio_plays: one anonymous data point per successful public
+//           /audio-url — blobs [episode_id, series_id], no IP / user agent / cookie stored).
 // Admin = Supabase RPC public.is_admin_aal2() called with the caller's own JWT (same rule as the RLS policies).
 
 const SIGNED_URL_EXPIRES_IN = 7200; // 2 h, same as the old edge function (long episodes, pause/seek)
@@ -21,6 +24,9 @@ const RATE_LIMIT_MAX = 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const AUDIO_PATH = /^[a-z0-9_-]+\/[a-z0-9_-]+\.(mp3|m4a|aac|ogg|wav)$/;
 const COVER_PATH = /^series\/[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp)$/;
+const THUMB_PATH = /^thumbs\/series\/[A-Za-z0-9._-]+\.webp$/;
+const thumbOf = (coverPath) => 'thumbs/' + coverPath.replace(/\.[A-Za-z0-9]+$/, '') + '.webp';
+const coverPathOk = (p) => COVER_PATH.test(p) || THUMB_PATH.test(p);
 const LIMITS = { covers: 5 * 1024 * 1024, audio: 100 * 1024 * 1024 };
 const MIME = {
   mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', wav: 'audio/wav',
@@ -178,6 +184,10 @@ async function audioUrl(req, env, url) {
   if (!row.series) return fail(req, 404, 'SERIES_NOT_FOUND', 'Parent series associated with this episode was not found.');
   if (!row.audio_path) return fail(req, 404, 'AUDIO_NOT_FOUND', 'No audio file reference is associated with this episode.');
 
+  if (!preview && env.PLAYS) {
+    try { env.PLAYS.writeDataPoint({ indexes: [row.id], blobs: [row.id, row.series.id || ''], doubles: [1] }); } catch { /* counting must never block playback */ }
+  }
+
   const exp = Math.floor(Date.now() / 1000) + SIGNED_URL_EXPIRES_IN;
   const sig = await sign(env, row.audio_path, exp);
   const signed = url.origin + '/stream/' + row.audio_path.split('/').map(encodeURIComponent).join('/') + '?exp=' + exp + '&sig=' + sig;
@@ -228,12 +238,18 @@ async function cover(req, env, url, ctx) {
   const path = decodeURIComponent(url.pathname.slice('/covers/'.length));
   if (!COVER_PATH.test(path)) return new Response('Not found', { status: 404 });
   const cache = caches.default;
-  const cacheKey = new Request(url.origin + url.pathname, { method: 'GET' });
+  const thumb = url.searchParams.get('size') === 'thumb';
+  const cacheKey = new Request(url.origin + url.pathname + (thumb ? '?size=thumb' : ''), { method: 'GET' });
   if (req.method === 'GET' && !req.headers.get('Range')) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
   }
-  const res = await serveObject(req, env, 'covers/' + path, 'public, max-age=604800');
+  let res = null;
+  if (thumb) {
+    res = await serveObject(req, env, 'covers/' + thumbOf(path), 'public, max-age=604800');
+    if (res.status === 404) res = null; // no thumbnail yet -> full cover
+  }
+  if (!res) res = await serveObject(req, env, 'covers/' + path, 'public, max-age=604800');
   if (req.method === 'GET' && res.status === 200) {
     const out = new Response(res.body, res);
     out.headers.set('Access-Control-Allow-Origin', '*');
@@ -249,7 +265,7 @@ async function adminUpload(req, env, url) {
   const bucket = url.searchParams.get('bucket');
   const path = url.searchParams.get('path') || '';
   if (bucket !== 'covers' && bucket !== 'audio') return fail(req, 400, 'INVALID_INPUT', 'Unknown bucket.');
-  if (!(bucket === 'audio' ? AUDIO_PATH : COVER_PATH).test(path)) return fail(req, 400, 'INVALID_INPUT', 'Invalid path.');
+  if (!(bucket === 'audio' ? AUDIO_PATH.test(path) : coverPathOk(path))) return fail(req, 400, 'INVALID_INPUT', 'Invalid path.');
   // Trust the browser-detected type when it is an allowed one for this bucket (a .png name can hold WebP bytes).
   const sent = (req.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
   const allowed = bucket === 'audio' ? ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav'] : ['image/jpeg', 'image/png', 'image/webp'];
@@ -269,8 +285,9 @@ async function adminDelete(req, env) {
   try { b = await req.json(); } catch { return fail(req, 400, 'INVALID_JSON', 'Invalid JSON.'); }
   const { bucket, path } = b || {};
   if (bucket !== 'covers' && bucket !== 'audio') return fail(req, 400, 'INVALID_INPUT', 'Unknown bucket.');
-  if (!(bucket === 'audio' ? AUDIO_PATH : COVER_PATH).test(path || '')) return fail(req, 400, 'INVALID_INPUT', 'Invalid path.');
+  if (!(bucket === 'audio' ? AUDIO_PATH.test(path || '') : coverPathOk(path || ''))) return fail(req, 400, 'INVALID_INPUT', 'Invalid path.');
   await env.BUCKET.delete(bucket === 'audio' ? path : 'covers/' + path);
+  if (bucket === 'covers' && COVER_PATH.test(path)) await env.BUCKET.delete('covers/' + thumbOf(path)); // its thumbnail too
   return json(req, 200, { success: true, data: true });
 }
 

@@ -345,6 +345,30 @@ export interface UploadResult {
   publicUrl?: string;
 }
 
+/**
+ * Makes the 400x400 WebP card thumbnail (centre crop, same as object-cover on the cards).
+ * Returns null if the browser can't decode the image or can't encode WebP; the Worker then
+ * serves the full cover for ?size=thumb, so a missing thumbnail never breaks anything.
+ */
+async function makeCoverThumb(file: Blob): Promise<Blob | null> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const side = Math.min(bmp.width, bmp.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = 400;
+    canvas.height = 400;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 400, 400);
+    bmp.close?.();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.8));
+    return blob && blob.type === 'image/webp' ? blob : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function uploadCoverImage(file: File): Promise<ServiceResponse<UploadResult>> {
   try {
     // 1. Validate file type against Supabase 'covers' bucket allowed_mime_types
@@ -373,6 +397,17 @@ export async function uploadCoverImage(file: File): Promise<ServiceResponse<Uplo
     if (!upload.ok) {
       console.error('Error uploading cover:', upload.message);
       return { data: null, error: 'কভার ইমেজ আপলোড ব্যর্থ হয়েছে: ' + upload.message };
+    }
+
+    // Card thumbnail (best effort): covers/thumbs/<path with .webp>
+    const thumb = await makeCoverThumb(file);
+    if (thumb) {
+      const thumbPath = 'thumbs/' + path.replace(/\.[a-z0-9]+$/i, '') + '.webp';
+      const t = await mediaWorkerRequest(
+        `/admin/upload?bucket=covers&path=${encodeURIComponent(thumbPath)}`,
+        { method: 'PUT', body: thumb, headers: { 'Content-Type': 'image/webp' } }
+      );
+      if (!t.ok) console.warn('Cover thumbnail upload failed (full cover will be used):', t.message);
     }
 
     const publicUrl = getCoverImageUrl(path) || '';

@@ -351,6 +351,7 @@ export const SeriesDetails: React.FC = () => {
   }
 
   const coverUrl = getCoverImageUrl(series.cover_image);
+  const thumbUrl = getCoverImageUrl(series.cover_image, 'thumb');
   const totalDurationText = formatTotalDuration();
   const isLongDescription = (series.description?.length || 0) > 220;
 
@@ -580,7 +581,7 @@ export const SeriesDetails: React.FC = () => {
                 isPlayingThis={currentEpisode?.id === ep.id && isPlaying}
                 isLoadingThis={currentEpisode?.id === ep.id && isLoadingAudio}
                 isFav={isFavorite(ep.id)}
-                coverUrl={coverUrl}
+                coverUrl={thumbUrl}
                 onPlay={handlePlayEpisode}
                 onToggleFavorite={toggleFavorite}
               />

@@ -16,7 +16,7 @@ const ShelfCard: React.FC<{ series: ShelfSeries }> = ({ series }) => (
   >
     <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#F0F1ED] dark:bg-[#19231D] relative shadow-xs">
       <img
-        src={getCoverImageUrl(series.cover_image)}
+        src={getCoverImageUrl(series.cover_image, 'thumb')}
         alt={series.title}
         width={176}
         height={176}

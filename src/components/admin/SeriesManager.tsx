@@ -389,7 +389,7 @@ export const SeriesManager: React.FC<SeriesManagerProps> = ({
                         <div className="h-12 w-12 rounded-xl bg-sand-200 dark:bg-emerald-deep overflow-hidden shrink-0 flex items-center justify-center border border-sand-300/40 dark:border-emerald-800/40">
                           {s.cover_image ? (
                             <img
-                              src={getCoverImageUrl(s.cover_image) || ''}
+                              src={getCoverImageUrl(s.cover_image, 'thumb') || ''}
                               alt={s.title}
                               className="h-full w-full object-cover"
                             />

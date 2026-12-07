@@ -15,7 +15,7 @@ export const Privacy: React.FC = () => {
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#171A18] dark:text-[#F3F4EF]">
           গোপনীয়তা নীতি
         </h1>
-        <p className="text-sm text-[#777C77] dark:text-[#A4ADA6] mt-1">সর্বশেষ হালনাগাদ: ৪ ডিসেম্বর ২০২৬</p>
+        <p className="text-sm text-[#777C77] dark:text-[#A4ADA6] mt-1">সর্বশেষ হালনাগাদ: ৭ ডিসেম্বর ২০২৬</p>
       </header>
 
       <section className="space-y-3">
@@ -45,10 +45,19 @@ export const Privacy: React.FC = () => {
       </section>
 
       <section className="space-y-3">
+        <h2 className={h2}>ভিজিট ও শোনার হিসাব</h2>
+        <p>
+          কতবার সাইটটি দেখা হলো এবং কোন অডিও কতবার চালানো হলো, শুধু এই বেনামি সংখ্যাটুকু Cloudflare-এর
+          মাধ্যমে রাখা হয়। এতে আপনার নাম, ব্যক্তিগত তথ্য বা IP ঠিকানা সংরক্ষণ করা হয় না, কোনো কুকিও ব্যবহার হয় না।
+        </p>
+      </section>
+
+      <section className="space-y-3">
         <h2 className={h2}>যেসব সেবা ব্যবহার করা হয়</h2>
         <ul className="list-disc pl-6 space-y-1">
           <li>Vercel — ওয়েবসাইটটি এখান থেকে চলে।</li>
-          <li>Supabase — অডিও, ছবি ও সিরিজের তথ্য এখানে রাখা আছে।</li>
+          <li>Cloudflare — অডিও ও ছবি এখান থেকে আসে; ভিজিট ও শোনার বেনামি হিসাবও এখানে থাকে।</li>
+          <li>Supabase — সিরিজ ও পর্বের তথ্য এখানে রাখা আছে।</li>
           <li>Google Fonts — বাংলা ও আরবি লেখার ফন্ট এখান থেকে লোড হয়।</li>
         </ul>
         <p>

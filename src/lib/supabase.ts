@@ -9,10 +9,10 @@ export const MEDIA_BASE_URL = (
 ).replace(/\/+$/, '');
 
 /**
- * Returns the public URL for an image stored in the 'covers' bucket,
+ * Returns the public URL for an image stored in the 'covers' bucket (pass 'thumb' for the small card size),
  * with sanitation and reliable fallback.
  */
-export function getCoverImageUrl(path: string | null | undefined): string {
+export function getCoverImageUrl(path: string | null | undefined, size?: 'thumb'): string {
   if (!path || typeof path !== 'string' || !path.trim()) {
     return '/cover-placeholder.svg';
   }
@@ -31,7 +31,8 @@ export function getCoverImageUrl(path: string | null | undefined): string {
   }
   if (!cleanPath) return '/cover-placeholder.svg';
 
-  return `${MEDIA_BASE_URL}/covers/${cleanPath.split('/').map(encodeURIComponent).join('/')}`;
+  // size 'thumb' -> 400x400 WebP for cards and small lists (the Worker falls back to the full cover if missing).
+  return `${MEDIA_BASE_URL}/covers/${cleanPath.split('/').map(encodeURIComponent).join('/')}${size === 'thumb' ? '?size=thumb' : ''}`;
 }
 
 export interface AudioUrlResponse {
