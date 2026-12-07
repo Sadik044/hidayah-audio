@@ -1,6 +1,7 @@
 import { getCoverImageUrl, MEDIA_BASE_URL } from '../lib/supabase';
 import { supabase } from '../lib/supabaseClient';
 import { logSecurityEvent } from './auditService';
+import { normalizeBn } from '../lib/bnText';
 import { invalidateCategoriesCache } from './contentService';
 import type {
   Series,
@@ -218,9 +219,9 @@ export async function createCategory(input: {
     const { data, error } = await supabase
       .from('categories')
       .insert({
-        name: input.name.trim(),
+        name: normalizeBn(input.name.trim()),
         slug: cleanSlug,
-        description: input.description?.trim() || null,
+        description: input.description?.trim() ? normalizeBn(input.description.trim()) : null,
       })
       .select()
       .single();
@@ -254,9 +255,9 @@ export async function updateCategory(
     const { data, error } = await supabase
       .from('categories')
       .update({
-        name: input.name.trim(),
+        name: normalizeBn(input.name.trim()),
         slug: cleanSlug,
-        description: input.description?.trim() || null,
+        description: input.description?.trim() ? normalizeBn(input.description.trim()) : null,
       })
       .eq('id', id)
       .select()
@@ -560,10 +561,10 @@ export async function createSeries(input: {
     const { data, error } = await supabase
       .from('series')
       .insert({
-        title: input.title.trim(),
+        title: normalizeBn(input.title.trim()),
         slug: cleanSlug,
         category_id: input.category_id || null,
-        description: input.description?.trim() || null,
+        description: input.description?.trim() ? normalizeBn(input.description.trim()) : null,
         cover_image: input.cover_image?.trim() || null,
         featured: input.featured ?? false,
         published: input.published ?? false,
@@ -609,10 +610,10 @@ export async function updateSeries(
     const { data, error } = await supabase
       .from('series')
       .update({
-        title: input.title.trim(),
+        title: normalizeBn(input.title.trim()),
         slug: cleanSlug,
         category_id: input.category_id || null,
-        description: input.description?.trim() || null,
+        description: input.description?.trim() ? normalizeBn(input.description.trim()) : null,
         cover_image: input.cover_image !== undefined ? input.cover_image : null,
         featured: input.featured ?? false,
         published: input.published ?? false,
@@ -821,9 +822,9 @@ export async function createEpisode(input: {
 
     const insertPayload = {
       series_id: input.series_id,
-      title: input.title.trim(),
+      title: normalizeBn(input.title.trim()),
       slug: cleanSlug,
-      description: input.description?.trim() || null,
+      description: input.description?.trim() ? normalizeBn(input.description.trim()) : null,
       episode_number: input.episode_number && input.episode_number > 0 ? input.episode_number : null,
       audio_path: audioPathClean,
       duration:
@@ -940,9 +941,9 @@ export async function updateEpisode(
     const cleanSlug = sanitizeSlug(input.slug, input.episode_number);
     const updatePayload: any = {
       series_id: input.series_id,
-      title: input.title.trim(),
+      title: normalizeBn(input.title.trim()),
       slug: cleanSlug,
-      description: input.description?.trim() || null,
+      description: input.description?.trim() ? normalizeBn(input.description.trim()) : null,
       episode_number: input.episode_number && input.episode_number > 0 ? input.episode_number : null,
       duration:
         input.duration !== undefined && input.duration !== null && input.duration >= 0

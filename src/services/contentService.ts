@@ -1,6 +1,7 @@
 import { getCoverImageUrl } from '../lib/supabase';
 import { publicDb as supabase } from '../lib/publicDb';
 import type { Category, Series, Episode } from '../types/database.types';
+import { normalizeBn, precomposeBn } from '../lib/bnText';
 
 export interface ServiceResult<T> {
   data: T | null;
@@ -15,7 +16,7 @@ export { getCoverImageUrl };
  */
 export function sanitizeSearchQuery(input: string): string {
   if (!input || typeof input !== 'string') return '';
-  return input
+  return normalizeBn(input)
     .slice(0, 100)                      // Enforce reasonable length limit
     .replace(/[(),."'\\]/g, ' ')        // PostgREST structural delimiters replaced with spaces
     .replace(/[%_]/g, '')                // Strip LIKE wildcard operators
@@ -289,21 +290,49 @@ export async function searchPublishedContent(searchQuery: string): Promise<Servi
     return { data: { series: [], episodes: [] }, error: null };
   }
 
+  // Match both spellings of য়/ড়/ঢ় (see lib/bnText.ts) so older rows are still found.
+  const variants = Array.from(new Set([query, precomposeBn(query)]));
+  const textFilter = variants
+    .flatMap((v) => [`title.ilike.%${v}%`, `description.ilike.%${v}%`])
+    .join(',');
+
   try {
-    // 1. Search published series
-    const { data: seriesData, error: sErr } = await supabase
-      .from('series')
-      .select('*, category:category_id(*)')
-      .eq('published', true)
-      .or(`title.ilike.%${query}%,description.ilike.%${query}%`)
-      .limit(10);
+    // Categories whose name matches (e.g. "সালাত" → every series in "সালাত ও দোয়া")
+    const { data: allCategories } = await fetchCategories();
+    const q = query.toLowerCase();
+    const matchedCategoryIds = (allCategories || [])
+      .filter((c) => normalizeBn(c.name || '').toLowerCase().includes(q))
+      .map((c) => c.id);
+
+    // 1. Search published series by title/description, plus series in matching categories
+    const [byText, byCategory] = await Promise.all([
+      supabase
+        .from('series')
+        .select('*, category:category_id(*)')
+        .eq('published', true)
+        .or(textFilter)
+        .limit(20),
+      matchedCategoryIds.length
+        ? supabase
+            .from('series')
+            .select('*, category:category_id(*)')
+            .eq('published', true)
+            .in('category_id', matchedCategoryIds)
+            .limit(20)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    const sErr = byText.error || byCategory.error;
+    const seen = new Set<string>();
+    const seriesData = [...((byText.data as Series[]) || []), ...((byCategory.data as Series[]) || [])].filter(
+      (s) => (seen.has(s.id) ? false : (seen.add(s.id), true))
+    );
 
     // 2. Search published episodes with series
     const { data: epData, error: epErr } = await supabase
       .from('episodes')
       .select('*, series:series_id(*)')
       .eq('published', true)
-      .or(`title.ilike.%${query}%,description.ilike.%${query}%`)
+      .or(textFilter)
       .limit(20);
 
     if (sErr || epErr) {
@@ -321,7 +350,7 @@ export async function searchPublishedContent(searchQuery: string): Promise<Servi
 
     return {
       data: {
-        series: (seriesData as Series[]) || [],
+        series: seriesData,
         episodes: validEpisodes,
       },
       error: null,
