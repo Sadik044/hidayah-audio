@@ -5,14 +5,14 @@
 
 **A modern audio web app built with React, TypeScript and Supabase.**
 
-[![Live Demo](https://img.shields.io/badge/demo-live-brightgreen?style=for-the-badge)](https://hidayah-audio.vercel.app)
+[![Live Demo](https://img.shields.io/badge/demo-live-brightgreen?style=for-the-badge)](https://audio.hidayah-book.com)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=for-the-badge&logo=vite&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-backend-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
 
-[Live Demo](https://hidayah-audio.vercel.app) · [Report a Bug](https://github.com/Sadik044/hidayah-audio/issues) · [Request a Feature](https://github.com/Sadik044/hidayah-audio/issues)
+[Live Demo](https://audio.hidayah-book.com) · [Report a Bug](https://github.com/Sadik044/hidayah-audio/issues) · [Request a Feature](https://github.com/Sadik044/hidayah-audio/issues)
 
 </div>
 
@@ -22,7 +22,7 @@
 
 **Hidayah Audio** is a fast, responsive single-page web application for listening to and managing audio content. The frontend is built with **React 19 + Vite + TypeScript** and styled with **Tailwind CSS**, while **Supabase** provides the backend services.
 
-> 🌐 **Try it live:** [hidayah-audio.vercel.app](https://hidayah-audio.vercel.app)
+> 🌐 **Try it live:** [audio.hidayah-book.com](https://audio.hidayah-book.com)
 
 <!-- TODO: Add a screenshot or GIF of the app here.
      Example: ![Hidayah Audio Screenshot](./docs/screenshot.png) -->

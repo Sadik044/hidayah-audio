@@ -5,4 +5,4 @@ Disallow: /favorites
 Disallow: /recent
 Disallow: /search
 
-Sitemap: https://hidayah-audio.vercel.app/sitemap.xml
+Sitemap: https://audio.hidayah-book.com/sitemap.xml

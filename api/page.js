@@ -2,7 +2,7 @@
 // Facebook/WhatsApp crawlers don't run JavaScript, so this function returns the
 // normal app HTML with that page's own title, description, share image and a
 // plain-text summary inside #root (React replaces it as soon as the app loads).
-const SITE = 'https://hidayah-audio.vercel.app';
+const SITE = 'https://audio.hidayah-book.com';
 const SITE_NAME = 'হিদায়াহ অডিও';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://ekfkudfssepfipqtmgyq.supabase.co';
 // Publishable (read-only, public) key — the same one shipped in the site bundle.

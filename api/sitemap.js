@@ -1,6 +1,6 @@
 // Dynamic sitemap for Google: lists every published series and episode.
 // Served at /sitemap.xml (see vercel.json). Reads only public, published rows.
-const SITE = 'https://hidayah-audio.vercel.app';
+const SITE = 'https://audio.hidayah-book.com';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://ekfkudfssepfipqtmgyq.supabase.co';
 // Publishable (read-only, public) key — the same one shipped in the site bundle.
 const SUPABASE_KEY = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_XP7MwlbjWxvZgUacuFXNgA_Bhqf6_9j';

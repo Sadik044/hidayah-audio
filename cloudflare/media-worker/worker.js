@@ -33,6 +33,7 @@ const MIME = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
 };
 const ALLOWED_ORIGINS = [
+  'https://audio.hidayah-book.com',
   'https://hidayah-audio.vercel.app',
   'https://hidayah-audio.com',
   'https://www.hidayah-audio.com',

@@ -1,0 +1,19 @@
+{
+  // Hidayah Audio frontend on Cloudflare Workers (audio.hidayah-book.com).
+  // Static Vite build from ./dist + cloudflare/frontend-worker/worker.js for
+  // series/episode server-render, /sitemap.xml and security headers.
+  "name": "hidayah-audio-web",
+  "main": "cloudflare/frontend-worker/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "audio.hidayah-book.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": true
+  },
+  "observability": { "enabled": true }
+}
