@@ -341,6 +341,45 @@ async function mediaWorkerRequest(
   }
   return { ok: res.ok, message: message || `HTTP ${res.status}` };
 }
+// ----------------------------------------------------
+// 3b. Listening stats (anonymous play counts, Cloudflare Analytics Engine via media Worker)
+// ----------------------------------------------------
+export type StatsPeriod = '1' | '7' | '30' | 'all';
+export interface ListeningStats {
+  days: StatsPeriod;
+  series: string | null;
+  generated_at: string;
+  total: number;
+  daily: { day: string; plays: number }[];
+  episodes: { episode_id: string; series_id: string; plays: number }[];
+}
+export async function fetchListeningStats(
+  days: StatsPeriod,
+  seriesId?: string
+): Promise<ServiceResponse<ListeningStats>> {
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) return { data: null, error: 'লগইন সেশন পাওয়া যায়নি। পুনরায় লগইন করুন।' };
+    const q = new URLSearchParams({ days });
+    if (seriesId) q.set('series', seriesId);
+    const res = await fetch(`${MEDIA_BASE_URL}/admin/stats?${q.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.success) {
+      if (res.status === 503) return { data: null, error: 'শোনার হিসাব এখনো চালু করা হয়নি (সার্ভারে টোকেন যোগ করা বাকি)।' };
+      if (res.status === 403) return { data: null, error: 'অ্যাডমিন (2FA) লগইন প্রয়োজন।' };
+      return { data: null, error: 'শোনার হিসাব লোড করা যায়নি। একটু পরে আবার চেষ্টা করুন।' };
+    }
+    return { data: body.data as ListeningStats, error: null };
+  } catch (err) {
+    console.error('Unexpected error fetching listening stats:', err);
+    return { data: null, error: 'নেটওয়ার্ক সংযোগে সমস্যা হয়েছে।' };
+  }
+}
+
 export interface UploadResult {
   path: string;
   publicUrl?: string;

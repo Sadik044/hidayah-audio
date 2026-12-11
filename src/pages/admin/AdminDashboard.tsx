@@ -12,6 +12,7 @@ import {
   RefreshCw,
   AlertCircle,
   LayoutDashboard,
+  BarChart3,
   Plus,
 } from 'lucide-react';
 import { Card } from '../../components/common/Card';
@@ -35,11 +36,12 @@ import { CategoryManager } from '../../components/admin/CategoryManager';
 import { SeriesManager } from '../../components/admin/SeriesManager';
 import { EpisodeManager } from '../../components/admin/EpisodeManager';
 import { SecurityActivityViewer } from '../../components/admin/SecurityActivityViewer';
+import { ListeningStats } from '../../components/admin/ListeningStats';
 import { logSecurityEvent } from '../../services/auditService';
 import { toBengaliNumber } from '../../lib/utils';
 import type { Episode } from '../../types/database.types';
 
-type AdminTab = 'overview' | 'categories' | 'series' | 'episodes' | 'security';
+type AdminTab = 'overview' | 'stats' | 'categories' | 'series' | 'episodes' | 'security';
 
 export const AdminDashboard: React.FC = () => {
   const { user, isAdmin, aal, loading: authLoading, signOut } = useAuth();
@@ -294,6 +296,19 @@ export const AdminDashboard: React.FC = () => {
         >
           <LayoutDashboard className="h-4 w-4" />
           <span>ড্যাশবোর্ড ওভারভিউ</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab('stats')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold shrink-0 transition-colors ${
+            currentTab === 'stats'
+              ? 'bg-emerald-800 text-white dark:bg-emerald-700'
+              : 'text-stone-600 dark:text-stone-300 hover:bg-sand-200/50 dark:hover:bg-emerald-900/40'
+          }`}
+        >
+          <BarChart3 className="h-4 w-4" />
+          <span>শোনার হিসাব</span>
         </button>
 
         <button
@@ -576,6 +591,9 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Tab: Listening stats */}
+      {currentTab === 'stats' && <ListeningStats seriesList={seriesList} episodes={episodes} />}
 
       {/* Tab 2: Category Management */}
       {currentTab === 'categories' && (

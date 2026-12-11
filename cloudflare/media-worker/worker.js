@@ -8,6 +8,7 @@
 //                                                      400x400 WebP at covers/thumbs/<path with .webp>, falling back to full
 //   PUT      /admin/upload?bucket=covers|audio&path=<path>   (admin AAL2 Supabase token required)
 //   POST     /admin/delete  { bucket, path }                 (admin AAL2 Supabase token required)
+//   GET      /admin/stats?days=1|7|30|all&series=<uuid>  (admin AAL2) -> play counts from Analytics Engine
 //   GET|HEAD /db/rest/v1/<series|episodes|categories>?<postgrest query>
 //                                                   -> read-only proxy to Supabase REST with the publishable key
 //                                                      (public reads never touch *.supabase.co from the browser;
@@ -16,6 +17,9 @@
 // Bindings: BUCKET (R2 hidayah-audio), SIGNING_KEY (secret), SUPABASE_URL, SUPABASE_KEY (publishable, read-only),
 //           PLAYS (Workers Analytics Engine dataset hidayah_audio_plays: one anonymous data point per successful public
 //           /audio-url — blobs [episode_id, series_id], no IP / user agent / cookie stored).
+//           CF_ACCOUNT_ID + CF_ANALYTICS_TOKEN (secrets; token scope = Account Analytics: Read) for /admin/stats.
+//           CHECK_KEY (secret): requests to /audio-url carrying header X-Hidayah-Check: <CHECK_KEY> are Muse's own
+//           postchecks and are NOT counted as plays.
 // Admin = Supabase RPC public.is_admin_aal2() called with the caller's own JWT (same rule as the RLS policies).
 
 const SIGNED_URL_EXPIRES_IN = 7200; // 2 h, same as the old edge function (long episodes, pause/seek)
@@ -185,7 +189,8 @@ async function audioUrl(req, env, url) {
   if (!row.series) return fail(req, 404, 'SERIES_NOT_FOUND', 'Parent series associated with this episode was not found.');
   if (!row.audio_path) return fail(req, 404, 'AUDIO_NOT_FOUND', 'No audio file reference is associated with this episode.');
 
-  if (!preview && env.PLAYS) {
+  const isCheck = !!env.CHECK_KEY && req.headers.get('X-Hidayah-Check') === env.CHECK_KEY;
+  if (!preview && !isCheck && env.PLAYS) {
     try { env.PLAYS.writeDataPoint({ indexes: [row.id], blobs: [row.id, row.series.id || ''], doubles: [1] }); } catch { /* counting must never block playback */ }
   }
 
@@ -280,6 +285,57 @@ async function adminUpload(req, env, url) {
   return json(req, 200, { success: true, data: { path, size: obj.size } });
 }
 
+// ---------- admin listening stats (Workers Analytics Engine SQL API) ----------
+const STATS_TTL = 300; // 5 min Worker cache
+const DHAKA_DAY = "toDate(timestamp + INTERVAL '6' HOUR)";
+async function aeSql(env, q) {
+  const r = await fetch('https://api.cloudflare.com/client/v4/accounts/' + env.CF_ACCOUNT_ID + '/analytics_engine/sql', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + env.CF_ANALYTICS_TOKEN }, body: q + ' FORMAT JSON',
+  });
+  if (!r.ok) throw new Error('AE ' + r.status);
+  return ((await r.json()).data) || [];
+}
+async function adminStats(req, env, url, ctx) {
+  if (!(await isAdmin(env, bearer(req)))) return fail(req, 403, 'FORBIDDEN_ELEVATION_REQUIRED', 'Admin (AAL2) login required.');
+  if (!env.CF_ACCOUNT_ID || !env.CF_ANALYTICS_TOKEN) return fail(req, 503, 'NOT_CONFIGURED', 'Stats are not configured.');
+  const d = url.searchParams.get('days') || '7';
+  if (!['1', '7', '30', 'all'].includes(d)) return fail(req, 400, 'INVALID_INPUT', 'days must be 1, 7, 30 or all.');
+  const series = (url.searchParams.get('series') || '').trim();
+  if (series && !UUID.test(series)) return fail(req, 400, 'INVALID_INPUT', 'Invalid series id.');
+  const noStore = { 'Cache-Control': 'private, no-store' };
+  const cacheKey = new Request('https://stats.internal/admin-stats?days=' + d + '&series=' + series, { method: 'GET' });
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return json(req, 200, await hit.json(), noStore);
+  // AE keeps 90 days. "1" = today in Dhaka; 7/30 = last N Dhaka calendar days incl. today.
+  const DAY = 86400, nowS = Math.floor(Date.now() / 1000);
+  const dhakaMidnight = Math.floor((nowS + 6 * 3600) / DAY) * DAY - 6 * 3600; // today 00:00 Dhaka (unix s)
+  const win = (nDays) => "timestamp > NOW() - INTERVAL '" + (nowS - (dhakaMidnight - (nDays - 1) * DAY)) + "' SECOND";
+  const sf = series ? " AND blob2 = '" + series + "'" : '';
+  const where = ' FROM hidayah_audio_plays WHERE ' + (d === 'all' ? "timestamp > NOW() - INTERVAL '90' DAY" : win(Number(d))) + sf;
+  const daily = (d === 'all' ? "timestamp > NOW() - INTERVAL '90' DAY" : win(Math.max(Number(d), 7))) + sf;
+  try {
+    const [tot, days, eps] = await Promise.all([
+      aeSql(env, 'SELECT SUM(_sample_interval) AS plays' + where),
+      aeSql(env, 'SELECT ' + DHAKA_DAY + ' AS day, SUM(_sample_interval) AS plays FROM hidayah_audio_plays WHERE ' + daily + ' GROUP BY day ORDER BY day'),
+      aeSql(env, 'SELECT blob1 AS episode_id, blob2 AS series_id, SUM(_sample_interval) AS plays' + where + ' GROUP BY episode_id, series_id ORDER BY plays DESC LIMIT 2000'),
+    ]);
+    const n = (v) => Math.round(Number(v) || 0);
+    const body = {
+      success: true,
+      data: {
+        days: d, series: series || null, generated_at: new Date().toISOString(),
+        total: n(tot[0] && tot[0].plays),
+        daily: days.map((r) => ({ day: String(r.day).slice(0, 10), plays: n(r.plays) })),
+        episodes: eps.map((r) => ({ episode_id: r.episode_id, series_id: r.series_id, plays: n(r.plays) })),
+      },
+    };
+    ctx.waitUntil(caches.default.put(cacheKey, new Response(JSON.stringify(body), { headers: { 'Cache-Control': 'max-age=' + STATS_TTL } })));
+    return json(req, 200, body, noStore);
+  } catch (e) {
+    return fail(req, 502, 'STATS_UNAVAILABLE', 'Could not read play counts.', noStore);
+  }
+}
+
 async function adminDelete(req, env) {
   if (!(await isAdmin(env, bearer(req)))) return fail(req, 403, 'FORBIDDEN_ELEVATION_REQUIRED', 'Admin (AAL2) login required.');
   let b;
@@ -307,6 +363,7 @@ export default {
       if (p.startsWith('/covers/') && (req.method === 'GET' || req.method === 'HEAD')) return await cover(req, env, url, ctx);
       if (p.startsWith('/db/rest/v1/') && (req.method === 'GET' || req.method === 'HEAD')) return await dbRead(req, env, url, ctx);
       if (p === '/admin/upload' && (req.method === 'PUT' || req.method === 'POST')) return await adminUpload(req, env, url);
+      if (p === '/admin/stats' && req.method === 'GET') return await adminStats(req, env, url, ctx);
       if (p === '/admin/delete' && req.method === 'POST') return await adminDelete(req, env);
       if (p === '/' ) return new Response('Hidayah Audio media', { headers: { 'Content-Type': 'text/plain' } });
       return fail(req, 404, 'NOT_FOUND', 'Not found.');
