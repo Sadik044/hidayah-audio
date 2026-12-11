@@ -172,3 +172,5 @@ No license has been specified yet. Add a `LICENSE` file to let others know how t
 If you like this project, consider giving it a ⭐ on GitHub!
 
 </div>
+
+<!-- Deployed to Cloudflare Workers (hidayah-audio-web) via Workers Builds on push to main. -->
