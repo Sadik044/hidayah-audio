@@ -1,6 +1,16 @@
 {
   "redirects": [
     {
+      "source": "/",
+      "destination": "https://audio.hidayah-book.com/",
+      "permanent": true
+    },
+    {
+      "source": "/index.html",
+      "destination": "https://audio.hidayah-book.com/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "destination": "https://audio.hidayah-book.com/:path*",
       "permanent": true
