@@ -42,6 +42,16 @@ function coverUrl(path) {
   return MEDIA + '/covers/' + p.split('/').map(encodeURIComponent).join('/');
 }
 
+// Self-referencing canonical (clean URL, no query/tracking params) so Google
+// does not treat every SPA route as a duplicate of the homepage.
+function withCanonical(html, url) {
+  const tag = '<link rel="canonical" href="' + esc(url) + '" />';
+  if (/<link rel="canonical"[^>]*>/.test(html)) {
+    return html.replace(/<link rel="canonical"[^>]*>/, tag);
+  }
+  return html.replace('</head>', '    ' + tag + '\n  </head>');
+}
+
 function setMeta(html, { title, description, url, image, type, jsonLd, body }) {
   const t = esc(title), d = esc(description), u = esc(url), i = esc(image);
   const swap = (h, re, val) => h.replace(re, (m) => m.replace(/content="[^"]*"/, 'content="' + val + '"'));
@@ -60,6 +70,7 @@ function setMeta(html, { title, description, url, image, type, jsonLd, body }) {
     // Cover size is unknown; drop the fixed 1200x630 size that belongs to the default image.
     h = h.replace(/\s*<meta property="og:image:(width|height)"[^>]*>/g, '');
   }
+  h = withCanonical(h, url);
   const ld = '<script type="application/ld+json">' + JSON.stringify(jsonLd).replace(/</g, '\\u003c') + '</script>';
   h = h.replace('</head>', '    ' + ld + '\n  </head>');
   h = h.replace('<div id="root"></div>', '<div id="root">' + body + '</div>');
@@ -258,6 +269,23 @@ export default {
           ? await cached(ctx, key, 600, () => renderPage(env, url, kind, id))
           : await renderPage(env, url, kind, id);
         return withHeaders(res, { 'Cache-Control': 'public, max-age=0, must-revalidate' });
+      }
+      // Public static routes (same set as the sitemap): serve the SPA shell
+      // with this route's own canonical + og:url. Admin/search/favorites and
+      // unknown routes get no canonical.
+      const cleanPath = p.length > 1 ? p.replace(/\/+$/, '') : p;
+      if (STATIC_PAGES.some((s) => s.path === cleanPath)) {
+        const shellRes = await env.ASSETS.fetch(new Request(new URL('/', url)));
+        if (shellRes.ok) {
+          const canonical = SITE + cleanPath;
+          let html = withCanonical(await shellRes.text(), canonical);
+          html = html.replace(/<meta property="og:url"[^>]*>/, (m) =>
+            m.replace(/content="[^"]*"/, 'content="' + esc(canonical) + '"'));
+          return withHeaders(
+            new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+            { 'Cache-Control': 'public, max-age=0, must-revalidate' }
+          );
+        }
       }
     }
     const res = await env.ASSETS.fetch(request);
